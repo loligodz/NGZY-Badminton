@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AttendanceMatcher from "@/components/admin/AttendanceMatcher";
+import ConfirmAction from "@/components/admin/ConfirmAction";
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
+import { deleteSession } from "../actions";
 
 export default async function SessionDetailPage({ params }) {
   const { id } = await params;
@@ -26,11 +28,23 @@ export default async function SessionDetailPage({ params }) {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">{formatDate(session.date)}</h1>
-      <p className="mt-1 text-sm text-neutral-500">
-        {formatTime(session.time)}
-        {session.location ? ` · ${session.location}` : ""}
-      </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">{formatDate(session.date)}</h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            {formatTime(session.time)}
+            {session.location ? ` · ${session.location}` : ""}
+          </p>
+        </div>
+        <ConfirmAction
+          action={deleteSession.bind(null, id)}
+          label="Delete Session"
+          confirmLabel="Yes, delete permanently"
+          message="This will permanently delete this session and its attendance records. This cannot be undone."
+          variant="danger"
+          redirectTo="/admin/sessions"
+        />
+      </div>
       {session.notes && (
         <p className="mt-3 max-w-lg text-sm text-neutral-600">{session.notes}</p>
       )}

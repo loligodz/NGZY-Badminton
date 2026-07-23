@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import SearchInput from "@/components/admin/SearchInput";
-import { formatCurrency } from "@/lib/format";
+import StudentsTable from "@/components/admin/StudentsTable";
 
 export default async function StudentsPage({ searchParams }) {
   const { q } = await searchParams;
@@ -33,39 +33,8 @@ export default async function StudentsPage({ searchParams }) {
 
       {error && <p className="text-sm text-red-600">{error.message}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-neutral-50 text-neutral-500">
-            <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Fee / Session</th>
-              <th className="px-4 py-3 font-medium">Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {students?.map((s) => (
-              <tr key={s.id} className="border-t border-neutral-200 hover:bg-neutral-50">
-                <td className="px-4 py-3">
-                  <Link
-                    href={`/admin/students/${s.id}`}
-                    className="font-medium hover:text-gold"
-                  >
-                    {s.name}
-                  </Link>
-                </td>
-                <td className="px-4 py-3">{formatCurrency(s.fee_per_session)}</td>
-                <td className="px-4 py-3 text-neutral-500">{s.notes || "—"}</td>
-              </tr>
-            ))}
-            {students?.length === 0 && (
-              <tr>
-                <td colSpan={3} className="px-4 py-6 text-center text-neutral-400">
-                  No students found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="mt-4">
+        <StudentsTable students={students || []} />
       </div>
     </div>
   );

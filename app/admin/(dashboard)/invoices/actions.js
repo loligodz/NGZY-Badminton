@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-function computeTotals(rows, selectedIds, discountType, discountValue) {
+function computeTotals(rows, selectedIds, lineItems, discountType, discountValue) {
   const selected = rows.filter((r) => selectedIds.includes(r.id));
-  const subtotal = selected.reduce((sum, r) => sum + Number(r.fee_at_time), 0);
+  const sessionsSubtotal = selected.reduce((sum, r) => sum + Number(r.fee_at_time), 0);
+  const lineItemsSubtotal = lineItems.reduce((sum, li) => sum + Number(li.amount), 0);
+  const subtotal = sessionsSubtotal + lineItemsSubtotal;
   const discountAmount =
     discountType === "percent"
       ? subtotal * (discountValue / 100)
@@ -17,13 +19,35 @@ function computeTotals(rows, selectedIds, discountType, discountValue) {
   return { subtotal, total };
 }
 
+function parseLineItems(formData) {
+  const descriptions = formData.getAll("line_item_description");
+  const amounts = formData.getAll("line_item_amount");
+
+  const items = [];
+  for (let i = 0; i < descriptions.length; i++) {
+    const description = descriptions[i]?.toString().trim();
+    const amount = Number(amounts[i]);
+    if (!description) return { error: "Every custom line item needs a description." };
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { error: "Every custom line item needs a positive amount." };
+    }
+    items.push({ description, amount });
+  }
+  return { items };
+}
+
 function parseInvoiceForm(formData) {
   const attendanceIds = formData.getAll("attendance_ids");
   const discountType = formData.get("discount_type") || "none";
   const discountValue = Number(formData.get("discount_value") || 0);
   const notes = formData.get("notes")?.toString().trim() || null;
 
-  if (attendanceIds.length === 0) return { error: "Select at least one session." };
+  const { error: lineItemsError, items: lineItems } = parseLineItems(formData);
+  if (lineItemsError) return { error: lineItemsError };
+
+  if (attendanceIds.length === 0 && lineItems.length === 0) {
+    return { error: "Select at least one session or add a custom line item." };
+  }
   if (!["none", "percent", "fixed"].includes(discountType)) {
     return { error: "Invalid discount type." };
   }
@@ -31,30 +55,34 @@ function parseInvoiceForm(formData) {
     return { error: "Discount value must be zero or a positive number." };
   }
 
-  return { attendanceIds, discountType, discountValue, notes };
+  return { attendanceIds, lineItems, discountType, discountValue, notes };
 }
 
 export async function generateInvoice(studentId, prevState, formData) {
   const parsed = parseInvoiceForm(formData);
   if (parsed.error) return { error: parsed.error };
-  const { attendanceIds, discountType, discountValue, notes } = parsed;
+  const { attendanceIds, lineItems, discountType, discountValue, notes } = parsed;
 
   const supabase = await createClient();
 
-  const { data: rows, error: rowsErr } = await supabase
-    .from("attendance")
-    .select("id, fee_at_time")
-    .in("id", attendanceIds)
-    .eq("student_id", studentId)
-    .is("invoice_id", null)
-    .eq("invoiced", false);
+  let rows = [];
+  if (attendanceIds.length > 0) {
+    const { data, error: rowsErr } = await supabase
+      .from("attendance")
+      .select("id, fee_at_time")
+      .in("id", attendanceIds)
+      .eq("student_id", studentId)
+      .is("invoice_id", null)
+      .eq("invoiced", false);
 
-  if (rowsErr) return { error: rowsErr.message };
-  if (!rows || rows.length !== attendanceIds.length) {
-    return { error: "Some selected sessions are no longer available. Refresh and try again." };
+    if (rowsErr) return { error: rowsErr.message };
+    if (!data || data.length !== attendanceIds.length) {
+      return { error: "Some selected sessions are no longer available. Refresh and try again." };
+    }
+    rows = data;
   }
 
-  const { subtotal, total } = computeTotals(rows, attendanceIds, discountType, discountValue);
+  const { subtotal, total } = computeTotals(rows, attendanceIds, lineItems, discountType, discountValue);
 
   const { data: invoice, error: invErr } = await supabase
     .from("invoices")
@@ -71,12 +99,26 @@ export async function generateInvoice(studentId, prevState, formData) {
 
   if (invErr) return { error: invErr.message };
 
-  const { error: linkErr } = await supabase
-    .from("attendance")
-    .update({ invoice_id: invoice.id })
-    .in("id", attendanceIds);
+  if (attendanceIds.length > 0) {
+    const { error: linkErr } = await supabase
+      .from("attendance")
+      .update({ invoice_id: invoice.id })
+      .in("id", attendanceIds);
 
-  if (linkErr) return { error: linkErr.message };
+    if (linkErr) return { error: linkErr.message };
+  }
+
+  if (lineItems.length > 0) {
+    const { error: lineErr } = await supabase.from("invoice_line_items").insert(
+      lineItems.map((li) => ({
+        invoice_id: invoice.id,
+        description: li.description,
+        amount: li.amount,
+      }))
+    );
+
+    if (lineErr) return { error: lineErr.message };
+  }
 
   revalidatePath("/admin/invoices");
   redirect(`/admin/invoices/${invoice.id}`);
@@ -96,7 +138,7 @@ export async function updateDraftInvoice(invoiceId, prevState, formData) {
 
   const parsed = parseInvoiceForm(formData);
   if (parsed.error) return { error: parsed.error };
-  const { attendanceIds, discountType, discountValue, notes } = parsed;
+  const { attendanceIds, lineItems, discountType, discountValue, notes } = parsed;
 
   const { data: candidates, error: candErr } = await supabase
     .from("attendance")
@@ -112,7 +154,7 @@ export async function updateDraftInvoice(invoiceId, prevState, formData) {
     return { error: "Some selected sessions are no longer available. Refresh and try again." };
   }
 
-  const { subtotal, total } = computeTotals(candidates, attendanceIds, discountType, discountValue);
+  const { subtotal, total } = computeTotals(candidates, attendanceIds, lineItems, discountType, discountValue);
 
   const { error: updateErr } = await supabase
     .from("invoices")
@@ -139,12 +181,33 @@ export async function updateDraftInvoice(invoiceId, prevState, formData) {
     if (error) return { error: error.message };
   }
 
-  const { error: claimErr } = await supabase
-    .from("attendance")
-    .update({ invoice_id: invoiceId })
-    .in("id", attendanceIds);
+  if (attendanceIds.length > 0) {
+    const { error: claimErr } = await supabase
+      .from("attendance")
+      .update({ invoice_id: invoiceId })
+      .in("id", attendanceIds);
 
-  if (claimErr) return { error: claimErr.message };
+    if (claimErr) return { error: claimErr.message };
+  }
+
+  const { error: deleteLineItemsErr } = await supabase
+    .from("invoice_line_items")
+    .delete()
+    .eq("invoice_id", invoiceId);
+
+  if (deleteLineItemsErr) return { error: deleteLineItemsErr.message };
+
+  if (lineItems.length > 0) {
+    const { error: insertLineItemsErr } = await supabase.from("invoice_line_items").insert(
+      lineItems.map((li) => ({
+        invoice_id: invoiceId,
+        description: li.description,
+        amount: li.amount,
+      }))
+    );
+
+    if (insertLineItemsErr) return { error: insertLineItemsErr.message };
+  }
 
   revalidatePath(`/admin/invoices/${invoiceId}`);
   redirect(`/admin/invoices/${invoiceId}`);
@@ -224,6 +287,37 @@ export async function reopenInvoice(invoiceId) {
   if (updErr) return { error: updErr.message };
 
   revalidatePath(`/admin/invoices/${invoiceId}`);
+  revalidatePath("/admin/invoices");
+  return { success: true };
+}
+
+export async function deleteInvoice(invoiceId) {
+  const supabase = await createClient();
+
+  const { data: invoice, error: invErr } = await supabase
+    .from("invoices")
+    .select("id, status")
+    .eq("id", invoiceId)
+    .single();
+
+  if (invErr || !invoice) return { error: "Invoice not found." };
+  if (invoice.status !== "draft") {
+    return {
+      error:
+        "Only draft invoices can be deleted. Reopen a finalized invoice first if you need to remove it.",
+    };
+  }
+
+  const { error: releaseErr } = await supabase
+    .from("attendance")
+    .update({ invoice_id: null })
+    .eq("invoice_id", invoiceId);
+
+  if (releaseErr) return { error: releaseErr.message };
+
+  const { error: deleteErr } = await supabase.from("invoices").delete().eq("id", invoiceId);
+  if (deleteErr) return { error: deleteErr.message };
+
   revalidatePath("/admin/invoices");
   return { success: true };
 }

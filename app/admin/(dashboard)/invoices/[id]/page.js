@@ -11,6 +11,7 @@ import {
   finalizeInvoice,
   markInvoicePaid,
   reopenInvoice,
+  deleteInvoice,
 } from "../actions";
 
 export default async function InvoiceDetailPage({ params }) {
@@ -42,6 +43,11 @@ export default async function InvoiceDetailPage({ params }) {
     }))
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
+  const { data: lineItems } = await supabase
+    .from("invoice_line_items")
+    .select("id, description, amount")
+    .eq("invoice_id", id);
+
   if (invoice.status !== "draft") {
     return (
       <div>
@@ -64,7 +70,7 @@ export default async function InvoiceDetailPage({ params }) {
           </div>
         </div>
 
-        <InvoiceDocument invoice={invoice} rows={linkedRows} />
+        <InvoiceDocument invoice={invoice} rows={linkedRows} lineItems={lineItems || []} />
 
         {invoice.status === "finalized" && (
           <div className="mt-8 max-w-md print:hidden">
@@ -119,6 +125,7 @@ export default async function InvoiceDetailPage({ params }) {
         <InvoiceForm
           action={boundUpdate}
           rows={rows}
+          lineItems={lineItems || []}
           discountType={invoice.discount_type}
           discountValue={invoice.discount_value}
           notes={invoice.notes || ""}
@@ -126,7 +133,7 @@ export default async function InvoiceDetailPage({ params }) {
         />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 flex items-center gap-2">
         <form action={finalizeInvoice.bind(null, invoice.id)}>
           <button
             type="submit"
@@ -135,6 +142,15 @@ export default async function InvoiceDetailPage({ params }) {
             Finalize Invoice
           </button>
         </form>
+
+        <ConfirmAction
+          action={deleteInvoice.bind(null, invoice.id)}
+          label="Delete Invoice"
+          confirmLabel="Yes, delete permanently"
+          message="This will permanently delete this draft invoice and release its linked sessions back to uninvoiced. This cannot be undone."
+          variant="danger"
+          redirectTo="/admin/invoices"
+        />
       </div>
     </div>
   );

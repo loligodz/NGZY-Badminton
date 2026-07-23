@@ -68,3 +68,31 @@ export async function deleteStudent(id) {
   revalidatePath("/admin/students");
   return { success: true };
 }
+
+export async function deleteStudents(ids) {
+  if (!ids || ids.length === 0) return { error: "No students selected." };
+
+  const supabase = await createClient();
+
+  const { data: students } = await supabase
+    .from("students")
+    .select("id, name")
+    .in("id", ids);
+  const nameById = new Map((students || []).map((s) => [s.id, s.name]));
+
+  const failed = [];
+  for (const id of ids) {
+    const { error } = await supabase.from("students").delete().eq("id", id);
+    if (error) failed.push(nameById.get(id) || id);
+  }
+
+  revalidatePath("/admin/students");
+
+  if (failed.length > 0) {
+    return {
+      error: `${ids.length - failed.length} deleted. Could not delete (they have invoices on record): ${failed.join(", ")}.`,
+    };
+  }
+
+  return { success: true };
+}

@@ -104,3 +104,62 @@ export async function confirmAttendance(sessionId, { matchedStudentIds, newStude
   revalidatePath("/admin/students");
   return { success: true };
 }
+
+async function sessionHasInvoicedAttendance(supabase, sessionId) {
+  const { data } = await supabase
+    .from("attendance")
+    .select("id")
+    .eq("session_id", sessionId)
+    .not("invoice_id", "is", null)
+    .limit(1);
+
+  return Boolean(data && data.length > 0);
+}
+
+export async function deleteSession(id) {
+  const supabase = await createClient();
+
+  if (await sessionHasInvoicedAttendance(supabase, id)) {
+    return {
+      error:
+        "This session has attendance linked to an invoice and can't be deleted. Remove it from that invoice first.",
+    };
+  }
+
+  const { error } = await supabase.from("training_sessions").delete().eq("id", id);
+  if (error) return { error: error.message };
+
+  revalidatePath("/admin/sessions");
+  return { success: true };
+}
+
+export async function deleteSessions(ids) {
+  if (!ids || ids.length === 0) return { error: "No sessions selected." };
+
+  const supabase = await createClient();
+
+  const { data: sessions } = await supabase
+    .from("training_sessions")
+    .select("id, date")
+    .in("id", ids);
+  const dateById = new Map((sessions || []).map((s) => [s.id, s.date]));
+
+  const failed = [];
+  for (const id of ids) {
+    if (await sessionHasInvoicedAttendance(supabase, id)) {
+      failed.push(dateById.get(id) || id);
+      continue;
+    }
+    await supabase.from("training_sessions").delete().eq("id", id);
+  }
+
+  revalidatePath("/admin/sessions");
+
+  if (failed.length > 0) {
+    return {
+      error: `${ids.length - failed.length} deleted. Could not delete (linked to an invoice): ${failed.join(", ")}.`,
+    };
+  }
+
+  return { success: true };
+}

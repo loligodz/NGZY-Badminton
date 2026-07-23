@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 import StatusBadge from "./StatusBadge";
 
-export default function InvoiceDocument({ invoice, rows }) {
+export default function InvoiceDocument({ invoice, rows, lineItems = [] }) {
   const discountAmount = invoice.subtotal - invoice.total;
   const dateGenerated = new Date(invoice.date_generated).toLocaleDateString("en-SG", {
     year: "numeric",
@@ -74,6 +74,20 @@ export default function InvoiceDocument({ invoice, rows }) {
                 </td>
                 <td className="py-3 text-right align-top">
                   {formatCurrency(r.fee_at_time)}
+                </td>
+              </tr>
+            ))}
+            {lineItems.map((li) => (
+              <tr key={li.id} className="border-b border-neutral-100">
+                <td className="py-3">
+                  <p className="font-medium">{li.description}</p>
+                </td>
+                <td className="py-3 text-right align-top">1</td>
+                <td className="py-3 text-right align-top">
+                  {formatCurrency(li.amount)}
+                </td>
+                <td className="py-3 text-right align-top">
+                  {formatCurrency(li.amount)}
                 </td>
               </tr>
             ))}

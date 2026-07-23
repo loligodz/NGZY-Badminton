@@ -63,6 +63,18 @@ alter table public.attendance
   add constraint attendance_invoice_id_fkey
   foreign key (invoice_id) references public.invoices (id) on delete set null;
 
+-- invoice_line_items ---------------------------------------------------
+-- Freeform custom charges on an invoice, in addition to session attendance.
+
+create table public.invoice_line_items (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices (id) on delete cascade,
+  description text not null,
+  amount numeric(10, 2) not null
+);
+
+create index invoice_line_items_invoice_id_idx on public.invoice_line_items (invoice_id);
+
 -- RLS ------------------------------------------------------------------
 -- Single shared admin login: any authenticated user has full access.
 
@@ -70,6 +82,7 @@ alter table public.students enable row level security;
 alter table public.training_sessions enable row level security;
 alter table public.attendance enable row level security;
 alter table public.invoices enable row level security;
+alter table public.invoice_line_items enable row level security;
 
 create policy "Authenticated full access" on public.students
   for all to authenticated using (true) with check (true);
@@ -81,4 +94,7 @@ create policy "Authenticated full access" on public.attendance
   for all to authenticated using (true) with check (true);
 
 create policy "Authenticated full access" on public.invoices
+  for all to authenticated using (true) with check (true);
+
+create policy "Authenticated full access" on public.invoice_line_items
   for all to authenticated using (true) with check (true);

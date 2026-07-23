@@ -5,34 +5,38 @@ import { formatCurrency } from "@/lib/format";
 export default async function NewInvoicePage() {
   const supabase = await createClient();
 
+  const { data: allStudents } = await supabase
+    .from("students")
+    .select("id, name")
+    .order("name");
+
   const { data: attendance } = await supabase
     .from("attendance")
-    .select("student_id, fee_at_time, students:student_id(name)")
+    .select("student_id, fee_at_time")
     .is("invoice_id", null)
     .eq("invoiced", false);
 
-  const byStudent = new Map();
+  const uninvoicedByStudent = new Map();
   for (const a of attendance || []) {
-    if (!a.students) continue;
-    const entry = byStudent.get(a.student_id) || {
-      name: a.students.name,
-      count: 0,
-      subtotal: 0,
-    };
+    const entry = uninvoicedByStudent.get(a.student_id) || { count: 0, subtotal: 0 };
     entry.count += 1;
     entry.subtotal += Number(a.fee_at_time);
-    byStudent.set(a.student_id, entry);
+    uninvoicedByStudent.set(a.student_id, entry);
   }
 
-  const students = Array.from(byStudent.entries())
-    .map(([id, v]) => ({ id, ...v }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const students = (allStudents || []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    count: uninvoicedByStudent.get(s.id)?.count ?? 0,
+    subtotal: uninvoicedByStudent.get(s.id)?.subtotal ?? 0,
+  }));
 
   return (
     <div>
       <h1 className="text-2xl font-bold">New Invoice</h1>
       <p className="mt-2 text-sm text-neutral-500">
-        Pick a student with uninvoiced sessions.
+        Pick a student — you can bill their uninvoiced sessions, add custom
+        line items, or both.
       </p>
 
       <div className="mt-6 overflow-hidden rounded-lg border border-neutral-200 bg-white">
@@ -64,7 +68,7 @@ export default async function NewInvoicePage() {
             {students.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-4 py-6 text-center text-neutral-400">
-                  No uninvoiced sessions.
+                  No students yet — add one first.
                 </td>
               </tr>
             )}
