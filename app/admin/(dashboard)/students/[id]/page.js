@@ -66,7 +66,7 @@ export default async function StudentDetailPage({ params }) {
             Edit
           </Link>
           <ConfirmAction
-            action={() => deleteStudent(id)}
+            action={deleteStudent.bind(null, id)}
             label="Delete Student"
             confirmLabel="Yes, delete permanently"
             message={`This will permanently delete ${student.name} and their attendance history. This cannot be undone.`}

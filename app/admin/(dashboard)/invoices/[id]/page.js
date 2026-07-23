@@ -69,7 +69,7 @@ export default async function InvoiceDetailPage({ params }) {
         {invoice.status === "finalized" && (
           <div className="mt-8 max-w-md print:hidden">
             <ConfirmAction
-              action={() => reopenInvoice(invoice.id)}
+              action={reopenInvoice.bind(null, invoice.id)}
               label="Reopen Invoice"
               confirmLabel="Yes, reopen (un-invoices sessions)"
               message={`Reopening will mark ${linkedRows.length} session(s) as uninvoiced again and move this invoice back to draft.`}
