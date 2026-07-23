@@ -50,3 +50,21 @@ export async function updateStudent(id, prevState, formData) {
   revalidatePath(`/admin/students/${id}`);
   redirect(`/admin/students/${id}`);
 }
+
+export async function deleteStudent(id) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("students").delete().eq("id", id);
+
+  if (error) {
+    if (error.code === "23503") {
+      return {
+        error:
+          "This student has invoices on record and can't be deleted. Remove or reassign those invoices first.",
+      };
+    }
+    return { error: error.message };
+  }
+
+  revalidatePath("/admin/students");
+  return { success: true };
+}

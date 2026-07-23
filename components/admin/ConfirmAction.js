@@ -9,6 +9,7 @@ export default function ConfirmAction({
   confirmLabel,
   message,
   variant = "default",
+  redirectTo,
 }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -47,7 +48,11 @@ export default function ConfirmAction({
                 return;
               }
               setConfirming(false);
-              router.refresh();
+              if (redirectTo) {
+                router.push(redirectTo);
+              } else {
+                router.refresh();
+              }
             })
           }
           className="rounded-md bg-black px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"

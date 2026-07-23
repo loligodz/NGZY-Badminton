@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { getWeekRange, getMonthRange } from "@/lib/dates";
+import ConfirmAction from "@/components/admin/ConfirmAction";
+import { deleteStudent } from "../actions";
 
 export default async function StudentDetailPage({ params }) {
   const { id } = await params;
@@ -56,12 +58,22 @@ export default async function StudentDetailPage({ params }) {
             {formatCurrency(student.fee_per_session)} / session
           </p>
         </div>
-        <Link
-          href={`/admin/students/${id}/edit`}
-          className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-100"
-        >
-          Edit
-        </Link>
+        <div className="flex items-start gap-2">
+          <Link
+            href={`/admin/students/${id}/edit`}
+            className="rounded-md border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-100"
+          >
+            Edit
+          </Link>
+          <ConfirmAction
+            action={() => deleteStudent(id)}
+            label="Delete Student"
+            confirmLabel="Yes, delete permanently"
+            message={`This will permanently delete ${student.name} and their attendance history. This cannot be undone.`}
+            variant="danger"
+            redirectTo="/admin/students"
+          />
+        </div>
       </div>
 
       {student.notes && (
