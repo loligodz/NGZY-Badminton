@@ -130,6 +130,8 @@ export default async function InvoiceDetailPage({ params }) {
           discountValue={invoice.discount_value}
           notes={invoice.notes || ""}
           submitLabel="Save Draft"
+          studentName={invoice.students?.name}
+          invoiceNumber={invoice.invoice_number}
         />
       </div>
 

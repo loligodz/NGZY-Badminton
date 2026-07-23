@@ -40,7 +40,12 @@ export default async function GenerateInvoicePage({ params }) {
     <div>
       <h1 className="text-2xl font-bold">New Invoice — {student.name}</h1>
       <div className="mt-6">
-        <InvoiceForm action={boundGenerate} rows={rows} submitLabel="Create Draft Invoice" />
+        <InvoiceForm
+          action={boundGenerate}
+          rows={rows}
+          submitLabel="Create Draft Invoice"
+          studentName={student.name}
+        />
       </div>
     </div>
   );
