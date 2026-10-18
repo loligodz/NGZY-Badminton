@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { login } from "./actions";
 import Logo from "@/components/Logo";
 
@@ -52,6 +53,13 @@ export default function LoginPage() {
           >
             {pending ? "Signing in..." : "Sign In"}
           </button>
+
+          <Link
+            href="/admin/forgot-password"
+            className="text-center text-sm text-neutral-500 hover:text-black"
+          >
+            Forgot your password?
+          </Link>
         </form>
       </div>
     </div>
